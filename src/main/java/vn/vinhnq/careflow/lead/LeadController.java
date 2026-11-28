@@ -58,7 +58,7 @@ public class LeadController {
 
     @GetMapping("/api/leads")
     public List<LeadService.LeadRow> recent() {
-        return leads.recent(50);
+        return leads.queue(100);
     }
 
     @PostMapping("/api/leads/{id}/contacted")

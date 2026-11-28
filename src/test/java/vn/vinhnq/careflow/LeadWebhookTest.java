@@ -88,7 +88,7 @@ class LeadWebhookTest extends IntegrationTest {
     @Test
     void assignsLeadsToConsultantsInTurn() {
         for (int i = 0; i < 6; i++) {
-            leads.receive(new LeadIntake("evt-" + i, "Khách " + i, "090000000" + i, null, null, "zalo", null, null));
+            leads.receive(new LeadIntake("evt-" + i, "Khách " + i, "090000000" + i, null, null, "zalo", null, null, null, null));
         }
         List<Long> perConsultant = jdbc.sql("SELECT count(*) FROM leads GROUP BY consultant_id ORDER BY consultant_id")
                 .query(Long.class).list();
@@ -99,7 +99,7 @@ class LeadWebhookTest extends IntegrationTest {
     void inactiveConsultantsGetNoLeads() {
         jdbc.sql("UPDATE consultants SET active = false WHERE id <> 1").update();
         for (int i = 0; i < 3; i++) {
-            leads.receive(new LeadIntake("evt-" + i, "Khách " + i, "090000000" + i, null, null, null, null, null));
+            leads.receive(new LeadIntake("evt-" + i, "Khách " + i, "090000000" + i, null, null, null, null, null, null, null));
         }
         assertThat(count("SELECT count(DISTINCT consultant_id) FROM leads")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM leads WHERE utm_source = 'direct'")).isEqualTo(3);

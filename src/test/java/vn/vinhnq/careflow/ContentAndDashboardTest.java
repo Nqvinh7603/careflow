@@ -35,7 +35,7 @@ class ContentAndDashboardTest extends IntegrationTest {
         assertThat(jdbc.sql("SELECT status FROM content_posts ORDER BY id").query(String.class).list())
                 .containsExactly("PUBLISHED", "APPROVED", "DRAFT");
         assertThat(jdbc.sql("SELECT external_post_id FROM content_posts WHERE id = :id").param("id", ids.get(0))
-                .query(String.class).single()).startsWith("facebook_");
+                .query(String.class).single()).as("Facebook posts go through the (simulated) Graph API").startsWith("page_");
     }
 
     @Test
@@ -88,5 +88,37 @@ class ContentAndDashboardTest extends IntegrationTest {
         ChannelStats tiktok = stats.stream().filter(s -> s.channel().equals("tiktok")).findFirst().orElseThrow();
         assertThat(tiktok.leads()).as("the 60-day-old lead is outside the default 30 days").isEqualTo(1);
         assertThat(tiktok.booked()).as("a cancelled appointment is not a booking").isZero();
+    }
+
+    @Test
+    void dailySeriesHasOneRowPerDayIncludingEmptyDays() {
+        jdbc.sql("""
+                INSERT INTO leads (source_event_id, full_name, phone, utm_source, created_at) VALUES
+                    ('a', 'A', '0900000001', 'facebook', now()),
+                    ('b', 'B', '0900000002', 'facebook', now() - interval '3 days')
+                """).update();
+
+        var days = dashboard.daily(7);
+
+        assertThat(days).hasSize(7);
+        assertThat(days.stream().mapToLong(DashboardController.Day::leads).sum()).isEqualTo(2);
+        assertThat(days.getLast().leads()).isEqualTo(1);
+    }
+
+    @Test
+    void summaryAddsUpTheChannels() {
+        jdbc.sql("""
+                INSERT INTO leads (source_event_id, full_name, phone, utm_source, created_at, first_contacted_at) VALUES
+                    ('a', 'A', '0900000001', 'facebook', now() - interval '1 hour', now() - interval '50 minutes'),
+                    ('b', 'B', '0900000002', 'tiktok', now() - interval '1 hour', now() - interval '30 minutes'),
+                    ('c', 'C', '0900000003', 'tiktok', now() - interval '1 hour', NULL)
+                """).update();
+
+        var summary = dashboard.summary(null, null);
+
+        assertThat(summary.leads()).isEqualTo(3);
+        assertThat(summary.contacted()).isEqualTo(2);
+        assertThat(summary.avgFirstResponseMinutes()).isEqualByComparingTo("20.0");
+        assertThat(summary.overdueNow()).isEqualTo(1);
     }
 }

@@ -25,7 +25,7 @@ class UnitTests {
 
     @Test
     void signatureMustMatchTheExactBody() {
-        var props = new CareflowProperties("secret", 15, null, null, null, false);
+        var props = new CareflowProperties("secret", 15, null, null, null, false, null, null);
         WebhookSignature signature = new WebhookSignature(props);
         String body = "{\"a\":1}";
 

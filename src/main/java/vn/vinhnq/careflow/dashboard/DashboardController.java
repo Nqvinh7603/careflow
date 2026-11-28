@@ -82,4 +82,72 @@ public class DashboardController {
     private static double ratio(long part, long whole) {
         return whole == 0 ? 0 : Math.round(part * 1000.0 / whole) / 10.0;
     }
+
+    public record Summary(long leads, long contacted, long booked, long arrived, long revenue,
+                          BigDecimal avgFirstResponseMinutes, long overdueNow) {
+    }
+
+    @GetMapping("/api/dashboard/summary")
+    public Summary summary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        List<ChannelStats> channels = channels(from, to);
+        long leads = channels.stream().mapToLong(ChannelStats::leads).sum();
+        long contacted = channels.stream().mapToLong(ChannelStats::contacted).sum();
+        BigDecimal avg = null;
+        if (contacted > 0) {
+            BigDecimal weighted = channels.stream()
+                    .filter(c -> c.avgFirstResponseMinutes() != null)
+                    .map(c -> c.avgFirstResponseMinutes().multiply(BigDecimal.valueOf(c.contacted())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            avg = weighted.divide(BigDecimal.valueOf(contacted), 1, java.math.RoundingMode.HALF_UP);
+        }
+        long overdue = jdbc.sql("""
+                        SELECT count(*) FROM leads
+                        WHERE status = 'NEW' AND first_contacted_at IS NULL AND created_at < now() - interval '15 minutes'
+                        """)
+                .query(Long.class).single();
+        return new Summary(leads, contacted,
+                channels.stream().mapToLong(ChannelStats::booked).sum(),
+                channels.stream().mapToLong(ChannelStats::arrived).sum(),
+                channels.stream().mapToLong(ChannelStats::revenue).sum(),
+                avg, overdue);
+    }
+
+    public record Day(String day, long leads, long booked, long revenue) {
+    }
+
+    /** One row per day in Vietnam time, including days with no leads, for the trend chart. */
+    @GetMapping("/api/dashboard/daily")
+    public List<Day> daily(@RequestParam(defaultValue = "30") int days) {
+        int span = Math.max(1, Math.min(days, 180));
+        return jdbc.sql("""
+                        WITH days AS (
+                            SELECT generate_series(
+                                       (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - (:span - 1),
+                                       (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                                       interval '1 day')::date AS day),
+                        lead_days AS (
+                            SELECT (l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day,
+                                   count(*) AS leads,
+                                   count(*) FILTER (WHERE EXISTS (
+                                       SELECT 1 FROM appointments a WHERE a.lead_id = l.id AND a.status <> 'CANCELLED')) AS booked
+                            FROM leads l
+                            GROUP BY 1),
+                        revenue_days AS (
+                            SELECT (scheduled_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day, sum(revenue) AS revenue
+                            FROM appointments WHERE status = 'DONE'
+                            GROUP BY 1)
+                        SELECT d.day, coalesce(l.leads, 0) AS leads, coalesce(l.booked, 0) AS booked,
+                               coalesce(r.revenue, 0) AS revenue
+                        FROM days d
+                        LEFT JOIN lead_days l ON l.day = d.day
+                        LEFT JOIN revenue_days r ON r.day = d.day
+                        ORDER BY d.day
+                        """)
+                .param("span", span)
+                .query((rs, i) -> new Day(rs.getDate("day").toLocalDate().toString(), rs.getLong("leads"),
+                        rs.getLong("booked"), rs.getLong("revenue")))
+                .list();
+    }
 }

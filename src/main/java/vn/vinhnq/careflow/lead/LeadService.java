@@ -37,8 +37,9 @@ public class LeadService {
         Utm utm = Utm.of(intake);
 
         Optional<Long> inserted = jdbc.sql("""
-                        INSERT INTO leads (source_event_id, full_name, phone, service, utm_source, utm_medium, utm_campaign)
-                        VALUES (:eventId, :name, :phone, :service, :source, :medium, :campaign)
+                        INSERT INTO leads (source_event_id, full_name, phone, service, utm_source, utm_medium, utm_campaign,
+                                           message, source_channel)
+                        VALUES (:eventId, :name, :phone, :service, :source, :medium, :campaign, :message, :channel)
                         ON CONFLICT (source_event_id) DO NOTHING
                         RETURNING id
                         """)
@@ -49,6 +50,8 @@ public class LeadService {
                 .param("source", utm.source())
                 .param("medium", utm.medium())
                 .param("campaign", utm.campaign())
+                .param("message", blankToNull(intake.message()))
+                .param("channel", intake.source().name())
                 .query(Long.class)
                 .optional();
 
@@ -113,27 +116,44 @@ public class LeadService {
     }
 
     public record LeadRow(long id, String fullName, String phone, String service, String utmSource,
-                          String utmCampaign, String status, String consultant, Instant createdAt,
-                          Instant firstContactedAt, boolean overdue) {
+                          String utmCampaign, String sourceChannel, String status, String consultant,
+                          Instant createdAt, Instant firstContactedAt, boolean overdue, String message,
+                          String priority, String aiService, String aiSummary, String triageStatus) {
     }
 
-    public List<LeadRow> recent(int limit) {
+    /**
+     * The consultants' queue: leads nobody has called yet come first, hottest first, oldest
+     * first within the same priority; then everything else, newest first.
+     */
+    public List<LeadRow> queue(int limit) {
         return jdbc.sql("""
-                        SELECT l.id, l.full_name, l.phone, l.service, l.utm_source, l.utm_campaign, l.status,
-                               c.name AS consultant, l.created_at, l.first_contacted_at,
-                               l.sla_alerted_at IS NOT NULL AS overdue
+                        SELECT l.id, l.full_name, l.phone, l.service, l.utm_source, l.utm_campaign, l.source_channel,
+                               l.status, c.name AS consultant, l.created_at, l.first_contacted_at,
+                               (l.status = 'NEW' AND l.first_contacted_at IS NULL
+                                AND l.created_at < now() - make_interval(mins => 15)) AS overdue,
+                               l.message, l.priority, l.ai_service, l.ai_summary, l.triage_status
                         FROM leads l LEFT JOIN consultants c ON c.id = l.consultant_id
-                        ORDER BY l.created_at DESC
+                        ORDER BY (l.status = 'NEW') DESC,
+                                 CASE WHEN l.status = 'NEW' THEN
+                                     CASE l.priority WHEN 'HOT' THEN 0 WHEN 'WARM' THEN 1 WHEN 'COLD' THEN 2 ELSE 1 END
+                                 END,
+                                 CASE WHEN l.status = 'NEW' THEN l.created_at END ASC,
+                                 l.created_at DESC
                         LIMIT :limit
                         """)
                 .param("limit", limit)
                 .query((rs, i) -> new LeadRow(
                         rs.getLong("id"), rs.getString("full_name"), Phones.mask(rs.getString("phone")),
                         rs.getString("service"), rs.getString("utm_source"), rs.getString("utm_campaign"),
-                        rs.getString("status"), rs.getString("consultant"),
+                        rs.getString("source_channel"), rs.getString("status"), rs.getString("consultant"),
                         rs.getTimestamp("created_at").toInstant(),
                         Optional.ofNullable(rs.getTimestamp("first_contacted_at")).map(t -> t.toInstant()).orElse(null),
-                        rs.getBoolean("overdue")))
+                        rs.getBoolean("overdue"), rs.getString("message"), rs.getString("priority"),
+                        rs.getString("ai_service"), rs.getString("ai_summary"), rs.getString("triage_status")))
                 .list();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

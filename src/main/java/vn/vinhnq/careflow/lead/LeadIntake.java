@@ -3,9 +3,9 @@ package vn.vinhnq.careflow.lead;
 import jakarta.validation.constraints.NotBlank;
 
 /**
- * A form submission from a landing page, Facebook Lead Ads, or Zalo form, after the
- * integration layer has mapped it to one shape. UTM values can come as fields or inside
- * the landing page URL; explicit fields win.
+ * A lead from any source, after the source adapter (landing page webhook, Facebook Lead Ads,
+ * Zalo OA form) has mapped it to one shape. UTM values can come as fields or inside the
+ * landing page URL; explicit fields win.
  */
 public record LeadIntake(
         @NotBlank String eventId,
@@ -15,5 +15,15 @@ public record LeadIntake(
         String landingUrl,
         String utmSource,
         String utmMedium,
-        String utmCampaign) {
+        String utmCampaign,
+        String message,
+        LeadSource source) {
+
+    public LeadIntake {
+        if (source == null) {
+            source = LeadSource.LANDING_PAGE;
+        }
+    }
+
+    public enum LeadSource { LANDING_PAGE, FACEBOOK_LEAD_ADS, ZALO_FORM }
 }

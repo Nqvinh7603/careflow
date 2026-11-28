@@ -17,8 +17,29 @@ careflow:
     provider: ${AI_PROVIDER:template}
     model: claude-opus-5-5
   fake-senders:
-    # Phones ending with this digit fail on ZNS, to show the retry and SMS fallback.
+    # Phones ending with this digit fail on simulated ZNS, to show the retry and SMS fallback.
     zns-fail-suffix: "9"
   jobs:
     enabled: true
   demo-endpoints: true
+  facebook:
+    graph-url: https://graph.facebook.com
+    graph-version: ${FB_GRAPH_VERSION:v21.0}
+    verify-token: ${FB_VERIFY_TOKEN:dev-verify-token}
+    app-secret: ${FB_APP_SECRET:dev-app-secret}
+    page-id: ${FB_PAGE_ID:}
+    page-access-token: ${FB_PAGE_ACCESS_TOKEN:}
+  zalo:
+    app-id: ${ZALO_APP_ID:dev-app}
+    oa-secret-key: ${ZALO_OA_SECRET_KEY:dev-oa-secret}
+    access-token: ${ZALO_OA_ACCESS_TOKEN:}
+    zns-url: https://business.openapi.zalo.me/message/template
+    # Our template name -> the ZNS template id approved by Zalo for this OA.
+    zns-templates:
+      LEAD_THANKS: ${ZNS_TPL_LEAD_THANKS:}
+      APPOINTMENT_CONFIRMED: ${ZNS_TPL_APPOINTMENT_CONFIRMED:}
+      APPOINTMENT_REMINDER: ${ZNS_TPL_APPOINTMENT_REMINDER:}
+      AFTERCARE: ${ZNS_TPL_AFTERCARE:}
+      SURVEY: ${ZNS_TPL_SURVEY:}
+      REBOOK: ${ZNS_TPL_REBOOK:}
+      REACTIVATION: ${ZNS_TPL_REACTIVATION:}

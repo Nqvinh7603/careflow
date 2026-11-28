@@ -31,7 +31,7 @@ class AutomationJobsTest extends IntegrationTest {
     ReactivationJob reactivation;
 
     private long newLead(String phone) {
-        return leads.receive(new LeadIntake("evt-" + phone, "Lan", phone, "Trị mụn", null, "facebook", null, null))
+        return leads.receive(new LeadIntake("evt-" + phone, "Lan", phone, "Trị mụn", null, "facebook", null, null, null, null))
                 .leadId();
     }
 

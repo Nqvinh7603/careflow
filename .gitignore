@@ -3,3 +3,8 @@ target/
 *.iml
 .DS_Store
 .env
+
+# React frontend (web/)
+web/node_modules/
+web/screenshots/
+src/main/resources/static/
