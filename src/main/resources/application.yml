@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: careflow
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/careflow}
+    username: ${DB_USER:careflow}
+    password: ${DB_PASSWORD:careflow}
+
+careflow:
+  webhook-secret: ${WEBHOOK_SECRET:dev-secret-change-me}
+  sla-minutes: 15
+  outbox:
+    batch-size: 20
+    max-attempts: 3
+  ai:
+    # "template" works offline; "claude" calls the Claude API and needs ANTHROPIC_API_KEY.
+    provider: ${AI_PROVIDER:template}
+    model: claude-opus-5-5
+  fake-senders:
+    # Phones ending with this digit fail on ZNS, to show the retry and SMS fallback.
+    zns-fail-suffix: "9"
+  jobs:
+    enabled: true
+  demo-endpoints: true
