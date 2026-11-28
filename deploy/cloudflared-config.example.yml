@@ -1,0 +1,7 @@
+# Copy to cloudflared/config.yml on the server, next to the tunnel credentials file.
+tunnel: careflow
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: careflow.vinhnq.com
+    service: http://app:8080
+  - service: http_status:404
